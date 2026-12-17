@@ -6,6 +6,7 @@ export function startSky(c) {
     s = Array.from({ length: Math.round(w * h / 6000) }, () => ({ x: Math.random() * w, y: Math.random() * h, z: .2 + Math.random() * .8, p: Math.random() * 6 }));
   };
   const draw = t => {
+    if (document.getElementById('game')?.hidden === false) { requestAnimationFrame(draw); return; }
     x.clearRect(0, 0, w, h);
     for (const a of s) {
       x.globalAlpha = (rm ? 1 : .6 + .4 * Math.sin(t / 900 + a.p)) * a.z;

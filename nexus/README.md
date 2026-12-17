@@ -33,3 +33,10 @@ npx supabase secrets set ANTHROPIC_API_KEY=sk-ant-...
 npx supabase functions deploy npc-chat
 ```
 3. Siteyi aç, 🎙 düğmesiyle Aria ile konuş. AI anahtarı yalnızca Supabase'de durur, tarayıcıya gitmez.
+
+## Academy ve Infinite
+- Academy: dersler sırayla açılır; adımları oku, testi tam doğru yap, bilgi kimliği profile yazılır. İçerik: `js/data/lessons.js`.
+- Infinite prototipi: 3 ders sonrası açılır. WASD yürü, sürükle kamera, E incele. Three.js CDN'den yüklenir (`js/main.js` içindeki `loadThree`). Kod: `js/infinite/infinite.js`.
+
+## Infinite · 1. Gün
+Karakterler `assets/models/*.glb`, hikâye ve NPC kişilikleri `js/data/story.js`. NPC'lerle E ile konuşulur; yapay zekâ cevabı için Supabase fonksiyonunu yeniden deploy et (`npx supabase functions deploy npc-chat --no-verify-jwt`).

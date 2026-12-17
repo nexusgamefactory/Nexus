@@ -25,12 +25,12 @@ export function speak(text, lang = 'tr-TR') {
   });
 }
 
-export async function ask(text, history, topics, npc = 'Aria') {
+export async function ask(text, history, topics, npc = 'Aria', persona = '') {
   if (SUPABASE_URL.includes('PROJE_KODU')) throw new Error('config');
   const res = await fetch(`${SUPABASE_URL}/functions/v1/npc-chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
-    body: JSON.stringify({ text, history, topics, npc }),
+    body: JSON.stringify({ text, history, topics, npc, persona }),
   });
   if (!res.ok) throw new Error('http ' + res.status);
   return (await res.json()).reply;

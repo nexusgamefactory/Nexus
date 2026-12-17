@@ -1,6 +1,8 @@
 import { profile, ACH } from './core/profile.js';
 import { startSky } from './core/starfield.js';
 import { TOPICS, REQUIRED, AVATARS, NEWS } from './data/topics.js';
+import { LESSONS } from './data/lessons.js';
+import { startInfinite } from './infinite/infinite.js';
 import { voiceSupported, listen, speak, ask } from './voice/voice.js';
 
 const $ = s => document.querySelector(s), app = $('#app'), dlg = $('#dlg');
@@ -45,15 +47,47 @@ async function talk(t) {
   catch (e) { addLine('npc', e.message === 'config' ? 'Supabase henüz bağlı değil (js/config.js).' : 'Bağlantı kurulamadı, tekrar dene.'); }
 }
 
+let L = null; // aktif ders: { i: ders sırası, s: adım sayısı | 'ok', msg }
+const loadScript = async (urls, ok) => {
+  for (const u of urls) { if (ok()) return true; await new Promise(res => { const e = document.createElement('script'); e.src = u; e.onload = e.onerror = res; document.head.append(e); }); }
+  return ok();
+};
+const loadThree = async () => (await loadScript(['https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js', 'https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js'], () => window.THREE))
+  && loadScript(['https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js', 'https://unpkg.com/three@0.128.0/examples/js/loaders/GLTFLoader.js'], () => window.THREE.GLTFLoader);
+
 const acts = {
   academy() {
-    show('academy', `<h2>Academy</h2><p class="mute">Ortaokul · demo içerik. Konuyu tamamlayınca bilgi kimliği profiline yazılır.</p>
-    <ul class="list">${TOPICS.map(t => `<li class="row"><div><b>${t.name}</b><small>${t.field} · <code>${t.id}</code></small><small>Infinite'ta: ${t.use}</small></div>${profile.has(t.id) ? '<span class="ok">Öğrenildi</span>' : `<button class="btn sm" data-learn="${t.id}">Tamamla (demo)</button>`}</li>`).join('')}</ul>
-    <p class="mute">Infinite için en az ${REQUIRED} konu gerekir.</p>`);
+    if (!L) {
+      show('academy', `<h2>Academy</h2><p class="mute">Ortaokul · dersler sırayla açılır. Dersi bitirip testi geçince bilgi kimliği profiline yazılır.</p>
+      <ul class="list">${TOPICS.map((t, i) => { const done = profile.has(t.id), ok = i === 0 || profile.has(TOPICS[i - 1].id); return `<li class="row ${ok ? '' : 'off'}"><div><b>${i + 1}. ${t.name}</b><small>${t.field} · <code>${t.id}</code></small><small>Infinite'ta: ${t.use}</small></div>${done ? `<span class="ok">Öğrenildi</span><button class="btn sm" data-lesson="${i}">Tekrar</button>` : ok ? `<button class="btn sm" data-lesson="${i}">Dersi aç</button>` : '<span class="mute">Kilitli</span>'}</li>`; }).join('')}</ul>
+      <p class="mute">Infinite için en az ${REQUIRED} ders gerekir.</p>`);
+      return;
+    }
+    const t = TOPICS[L.i], d = LESSONS[t.id], n = d.steps.length;
+    let body;
+    if (L.s === 'ok') body = `<p class="ok">Test geçildi.</p><p>“${t.name}” öğrenildi. Infinite'ta açılan yetenek: <b>${t.use}</b>.</p><button class="btn" data-act="lessonNext">${L.i + 1 < TOPICS.length ? 'Sonraki ders' : 'Derslere dön'}</button>`;
+    else if (L.s < n) body = `<small>Adım ${L.s + 1}/${n}</small><p class="lead2">${d.steps[L.s]}</p><button class="btn" data-act="lessonStep">${L.s + 1 < n ? 'İleri' : 'Teste geç'}</button>`;
+    else body = `<small>Test · hepsini doğru yapınca ders tamamlanır</small>${L.msg ? `<p class="bad">${L.msg}</p>` : ''}<form id="qf">${d.quiz.map((q, k) => `<fieldset><legend>${k + 1}. ${q.q}</legend>${q.o.map((o, j) => `<label class="opt"><input type="radio" name="q${k}" value="${j}" required> ${o}</label>`).join('')}</fieldset>`).join('')}<button class="btn" type="submit">Kontrol et</button></form>`;
+    show('academy', `<h2>${t.name}</h2>${body}<button class="btn ghost" data-act="lessonList">Ders listesi</button>`);
+    const f = $('#qf');
+    if (f) f.onsubmit = e => {
+      e.preventDefault();
+      const fd = new FormData(f), ok = d.quiz.filter((q, k) => +fd.get('q' + k) === q.a).length;
+      if (ok === d.quiz.length) { L.s = 'ok'; profile.has(t.id) ? acts.academy() : profile.learn(t.id, 50, t.name); }
+      else { L.msg = `${ok}/${d.quiz.length} doğru. Dersi tekrar okuyup yeniden dene.`; acts.academy(); }
+    };
+  },
+  lessonStep() { L.s++; L.msg = ''; acts.academy(); },
+  lessonList() { L = null; acts.academy(); },
+  lessonNext() { L = L.i + 1 < TOPICS.length ? { i: L.i + 1, s: 0 } : null; acts.academy(); },
+  async play() {
+    profile.toast('3D motoru yükleniyor…');
+    if (!(await loadThree())) { profile.toast('3D motoru yüklenemedi. Bağlantını kontrol edip tekrar dene.'); return; }
+    dlg.close(); const g = $('#game'); g.hidden = false; startInfinite(g, () => { g.hidden = true; });
   },
   infinite() {
     const n = profile.get().topics.length, need = Math.max(0, REQUIRED - n);
-    show('infinite', `<h2>Infinite</h2>` + (need ? `<p>Ana hikâyeye girmek için Academy'den ${need} konu daha tamamla.</p><div class="bar"><i style="width:${n / REQUIRED * 100}%"></i></div>` : `<p>Giriş açıldı. Oynanabilir prototip bir sonraki sürümde.</p>`) +
+    show('infinite', `<h2>Infinite</h2>` + (need ? `<p>Ana hikâyeye girmek için Academy'den ${need} konu daha tamamla.</p><div class="bar"><i style="width:${n / REQUIRED * 100}%"></i></div>` : `<p>Giriş açıldı. 1. Gün: Uyanış hazır (hayatta kalma, Sessiz Şehir ve karakterler).</p><button class="btn" data-act="play">Prototipe gir</button>`) +
       `<h3>Bilgiyle açılan yetenekler</h3><ul class="list">${TOPICS.map(t => { const k = profile.has(t.id); return `<li class="row ${k ? '' : 'off'}"><div><b>${t.use}</b><small>Gerekli bilgi: ${t.name}</small></div><span class="${k ? 'ok' : 'mute'}">${k ? 'Aktif' : 'Kilitli'}</span></li>`; }).join('')}</ul>`);
   },
   notes() {
@@ -79,13 +113,13 @@ const acts = {
 };
 
 document.addEventListener('click', e => {
-  const b = e.target.closest('[data-act],[data-learn]');
+  const b = e.target.closest('[data-act],[data-lesson]');
   if (!b) return;
-  if (b.dataset.learn) { const t = TOPICS.find(x => x.id === b.dataset.learn); profile.learn(t.id, 50, t.name); return; }
+  if (b.dataset.lesson) { L = { i: +b.dataset.lesson, s: 0 }; acts.academy(); return; }
   acts[b.dataset.act]?.(b);
 });
 dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
-dlg.addEventListener('close', () => profile.exists() && hub());
+dlg.addEventListener('close', () => { L = null; profile.exists() && hub(); });
 
 const render = () => (profile.exists() ? hub() : onboard());
 profile.on(() => { render(); if (dlg.open) acts[dlg.dataset.v]?.(); });

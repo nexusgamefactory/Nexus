@@ -27,6 +27,7 @@ export const profile = {
     for (const [k, n, , ok] of ACH) if (!state.ach.includes(k) && ok(state)) { state.ach.push(k); note(`Başarım: ${n}`); }
     emit();
   },
+  addXp(n, t) { state.xp += n; note(t); emit(); },
   readAll() { state.notes.forEach(n => (n.read = true)); save(); },
   reset() { state = fresh(); emit(); },
 };
